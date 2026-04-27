@@ -4,18 +4,16 @@ import { Pie, Line } from "react-chartjs-2";
 import {
   Sun,
   Moon,
-  Search,
   Activity,
-  AlertCircle,
-  CheckCircle,
   Newspaper,
-  BarChart3,
-  Trash2,
   ExternalLink
 } from "lucide-react";
 import "chart.js/auto";
 
 export default function App() {
+  const BASE_URL =
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+
   const [theme, setTheme] = useState("dark");
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
@@ -71,7 +69,7 @@ export default function App() {
   const fetchNews = async (selectedCategory = "all") => {
     try {
       const res = await axios.get(
-        `http://127.0.0.1:5000/news?category=${selectedCategory}`
+        `${BASE_URL}/news?category=${selectedCategory}`
       );
 
       setNews(res.data.articles || []);
@@ -83,43 +81,39 @@ export default function App() {
   /* ---------------- FETCH HISTORY ---------------- */
   const fetchHistory = async () => {
     try {
-      const res = await axios.get("http://127.0.0.1:5000/history");
+      const res = await axios.get(`${BASE_URL}/history`);
       setHistory(res.data || []);
     } catch (err) {
       console.error(err);
     }
   };
 
-  /* ---------------- BOOKMARKS ---------------- */
+  /* ---------------- FETCH BOOKMARKS ---------------- */
   const fetchBookmarks = async () => {
     try {
-      const res = await axios.get(
-        "http://127.0.0.1:5000/bookmarks"
-      );
+      const res = await axios.get(`${BASE_URL}/bookmarks`);
       setBookmarks(res.data || []);
     } catch (err) {
       console.error(err);
     }
   };
 
+  /* ---------------- SAVE BOOKMARK ---------------- */
   const saveBookmark = async (article) => {
     try {
-      await axios.post(
-        "http://127.0.0.1:5000/bookmark",
-        {
-          title: article.title,
-          link: article.link || article.url
-        }
-      );
+      await axios.post(`${BASE_URL}/bookmark`, {
+        title: article.title,
+        link: article.link || article.url
+      });
 
       fetchBookmarks();
-      alert("Article bookmarked!");
+      alert("Article bookmarked successfully!");
     } catch (err) {
       console.error(err);
     }
   };
 
-  /* ---------------- ANALYSIS ---------------- */
+  /* ---------------- ANALYZE NEWS ---------------- */
   const analyzeSentiment = async () => {
     if (!text && !url) {
       return alert("Enter text or URL");
@@ -128,13 +122,10 @@ export default function App() {
     setLoading(true);
 
     try {
-      const res = await axios.post(
-        "http://127.0.0.1:5000/analyze",
-        {
-          text,
-          url
-        }
-      );
+      const res = await axios.post(`${BASE_URL}/analyze`, {
+        text,
+        url
+      });
 
       const data = res.data.data;
       setResult(data);
@@ -161,7 +152,7 @@ export default function App() {
     setLoading(false);
   };
 
-  /* ---------------- COMPARE ---------------- */
+  /* ---------------- COMPARE NEWS ---------------- */
   const addToCompare = (article) => {
     if (
       !selectedNews.find(
@@ -181,12 +172,9 @@ export default function App() {
       let results = [];
 
       for (let article of selectedNews) {
-        const res = await axios.post(
-          "http://127.0.0.1:5000/analyze",
-          {
-            text: article.title
-          }
-        );
+        const res = await axios.post(`${BASE_URL}/analyze`, {
+          text: article.title
+        });
 
         results.push({
           ...res.data.data,
@@ -230,9 +218,7 @@ export default function App() {
   };
 
   const filteredNews = news.filter((item) =>
-    item.title
-      ?.toLowerCase()
-      .includes(search.toLowerCase())
+    item.title?.toLowerCase().includes(search.toLowerCase())
   );
 
   const StatusBadge = ({ label }) => {
@@ -258,7 +244,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-black dark:text-white">
-      
+
       {/* NAVBAR */}
       <nav className="p-5 flex justify-between items-center bg-white dark:bg-slate-900 shadow-md">
         <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -276,7 +262,7 @@ export default function App() {
 
       <div className="grid lg:grid-cols-3 gap-6 p-6">
 
-        {/* LEFT SECTION */}
+        {/* LEFT */}
         <div className="lg:col-span-2 space-y-6">
 
           {/* Input */}
@@ -286,11 +272,9 @@ export default function App() {
             </h2>
 
             <textarea
-              placeholder="Paste news content..."
+              placeholder="Paste article content..."
               value={text}
-              onChange={(e) =>
-                setText(e.target.value)
-              }
+              onChange={(e) => setText(e.target.value)}
               className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
             />
 
@@ -298,9 +282,7 @@ export default function App() {
               type="text"
               placeholder="Enter article URL..."
               value={url}
-              onChange={(e) =>
-                setUrl(e.target.value)
-              }
+              onChange={(e) => setUrl(e.target.value)}
               className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
             />
 
@@ -349,25 +331,19 @@ export default function App() {
             <div className="bg-white dark:bg-slate-900 p-5 rounded-xl">
               <Pie
                 data={{
-                  labels: [
-                    "Positive",
-                    "Negative",
-                    "Neutral"
-                  ],
-                  datasets: [
-                    {
-                      data: [
-                        stats.positive,
-                        stats.negative,
-                        stats.neutral
-                      ],
-                      backgroundColor: [
-                        "#22c55e",
-                        "#ef4444",
-                        "#eab308"
-                      ]
-                    }
-                  ]
+                  labels: ["Positive", "Negative", "Neutral"],
+                  datasets: [{
+                    data: [
+                      stats.positive,
+                      stats.negative,
+                      stats.neutral
+                    ],
+                    backgroundColor: [
+                      "#22c55e",
+                      "#ef4444",
+                      "#eab308"
+                    ]
+                  }]
                 }}
               />
             </div>
@@ -376,75 +352,32 @@ export default function App() {
               <Line
                 data={{
                   labels: trend.map((_, i) => i + 1),
-                  datasets: [
-                    {
-                      label: "Trend",
-                      data: trend.map((t) =>
-                        t === "positive"
-                          ? 1
-                          : t === "negative"
-                          ? -1
-                          : 0
-                      ),
-                      borderColor: "#3b82f6"
-                    }
-                  ]
+                  datasets: [{
+                    label: "Trend",
+                    data: trend.map((t) =>
+                      t === "positive"
+                        ? 1
+                        : t === "negative"
+                        ? -1
+                        : 0
+                    ),
+                    borderColor: "#3b82f6"
+                  }]
                 }}
               />
             </div>
-          </div>
-
-          {/* Trending Keywords */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
-            <h2 className="text-xl font-bold mb-4">
-              Trending Keywords
-            </h2>
-
-            <div className="flex flex-wrap gap-2">
-              {getTrendingKeywords().map(
-                ([word, count], index) => (
-                  <span
-                    key={index}
-                    className="bg-purple-600 text-white px-3 py-1 rounded-full"
-                  >
-                    {word} ({count})
-                  </span>
-                )
-              )}
-            </div>
-          </div>
-
-          {/* Bookmarks */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
-            <h2 className="text-xl font-bold mb-4">
-              Saved Articles
-            </h2>
-
-            {bookmarks.length > 0 ? (
-              bookmarks.map((item, index) => (
-                <div
-                  key={index}
-                  className="p-3 mb-2 bg-slate-100 dark:bg-slate-800 rounded"
-                >
-                  {item.title}
-                </div>
-              ))
-            ) : (
-              <p>No bookmarks yet</p>
-            )}
           </div>
         </div>
 
         {/* RIGHT SIDEBAR */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-xl shadow h-fit">
-
           <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
             <Newspaper />
             Live News Feed
           </h2>
 
-          {/* Category Filters */}
-          <div className="flex flex-wrap gap-2 mb-4">
+          {/* Category Filter */}
+          <div className="flex gap-2 mb-4 flex-wrap">
             {["all", "technology", "sports", "business"].map(
               (cat) => (
                 <button
@@ -453,7 +386,7 @@ export default function App() {
                     setCategory(cat);
                     fetchNews(cat);
                   }}
-                  className={`px-3 py-2 rounded-lg text-sm ${
+                  className={`px-3 py-2 rounded ${
                     category === cat
                       ? "bg-blue-600 text-white"
                       : "bg-gray-200 dark:bg-slate-700"
@@ -470,14 +403,12 @@ export default function App() {
             type="text"
             placeholder="Search news..."
             value={search}
-            onChange={(e) =>
-              setSearch(e.target.value)
-            }
+            onChange={(e) => setSearch(e.target.value)}
             className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
           />
 
           {/* News Feed */}
-          <div className="space-y-4 max-h-[600px] overflow-y-auto">
+          <div className="space-y-4 max-h-[500px] overflow-y-auto">
             {filteredNews.map((article, index) => (
               <div
                 key={index}
@@ -487,35 +418,28 @@ export default function App() {
                   {article.title}
                 </h3>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-3">
                   <button
-                    onClick={() =>
-                      addToCompare(article)
-                    }
+                    onClick={() => addToCompare(article)}
                     className="text-blue-500"
                   >
                     Compare
                   </button>
 
                   <button
-                    onClick={() =>
-                      saveBookmark(article)
-                    }
+                    onClick={() => saveBookmark(article)}
                     className="text-yellow-500"
                   >
                     Bookmark
                   </button>
 
                   <a
-                    href={
-                      article.link || article.url
-                    }
+                    href={article.link || article.url}
                     target="_blank"
                     rel="noreferrer"
                     className="text-green-500 flex items-center gap-1"
                   >
-                    Read
-                    <ExternalLink size={14} />
+                    Read <ExternalLink size={14} />
                   </a>
                 </div>
               </div>
@@ -524,7 +448,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Floating Compare Button */}
+      {/* Floating Compare */}
       {selectedNews.length > 0 && (
         <div className="fixed bottom-5 right-5 bg-blue-600 text-white p-4 rounded-xl shadow-lg">
           <p>{selectedNews.length} selected</p>

@@ -1,4 +1,4 @@
-const BASE_URL = "http://127.0.0.1:5000";
+const BASE_URL = "https://your-backend-name.onrender.com";
 
 export const analyzeNews = async (data) => {
   const response = await fetch(`${BASE_URL}/analyze`, {
