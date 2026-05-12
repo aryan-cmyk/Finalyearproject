@@ -39,6 +39,7 @@ export default function App() {
   /* ---------------- THEME ---------------- */
   useEffect(() => {
     const savedTheme = localStorage.getItem("theme");
+
     if (savedTheme) {
       setTheme(savedTheme);
     }
@@ -55,7 +56,9 @@ export default function App() {
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+    setTheme((prev) =>
+      prev === "dark" ? "light" : "dark"
+    );
   };
 
   /* ---------------- INITIAL LOAD ---------------- */
@@ -66,7 +69,9 @@ export default function App() {
   }, []);
 
   /* ---------------- FETCH NEWS ---------------- */
-  const fetchNews = async (selectedCategory = "all") => {
+  const fetchNews = async (
+    selectedCategory = "all"
+  ) => {
     try {
       const res = await axios.get(
         `${BASE_URL}/news?category=${selectedCategory}`
@@ -81,7 +86,10 @@ export default function App() {
   /* ---------------- FETCH HISTORY ---------------- */
   const fetchHistory = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}/history`);
+      const res = await axios.get(
+        `${BASE_URL}/history`
+      );
+
       setHistory(res.data || []);
     } catch (err) {
       console.error(err);
@@ -91,7 +99,10 @@ export default function App() {
   /* ---------------- FETCH BOOKMARKS ---------------- */
   const fetchBookmarks = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}/bookmarks`);
+      const res = await axios.get(
+        `${BASE_URL}/bookmarks`
+      );
+
       setBookmarks(res.data || []);
     } catch (err) {
       console.error(err);
@@ -101,19 +112,23 @@ export default function App() {
   /* ---------------- SAVE BOOKMARK ---------------- */
   const saveBookmark = async (article) => {
     try {
-      await axios.post(`${BASE_URL}/bookmark`, {
-        title: article.title,
-        link: article.link || article.url
-      });
+      await axios.post(
+        `${BASE_URL}/bookmark`,
+        {
+          title: article.title,
+          link: article.link || article.url
+        }
+      );
 
       fetchBookmarks();
-      alert("Article bookmarked successfully!");
+
+      alert("Article bookmarked!");
     } catch (err) {
       console.error(err);
     }
   };
 
-  /* ---------------- ANALYZE NEWS ---------------- */
+  /* ---------------- ANALYZE ---------------- */
   const analyzeSentiment = async () => {
     if (!text && !url) {
       return alert("Enter text or URL");
@@ -122,12 +137,16 @@ export default function App() {
     setLoading(true);
 
     try {
-      const res = await axios.post(`${BASE_URL}/analyze`, {
-        text,
-        url
-      });
+      const res = await axios.post(
+        `${BASE_URL}/analyze`,
+        {
+          text,
+          url
+        }
+      );
 
       const data = res.data.data;
+
       setResult(data);
 
       const sentiment =
@@ -136,69 +155,110 @@ export default function App() {
       if (stats[sentiment] !== undefined) {
         setStats((prev) => ({
           ...prev,
-          [sentiment]: prev[sentiment] + 1
+          [sentiment]:
+            prev[sentiment] + 1
         }));
 
-        setTrend((prev) => [...prev, sentiment]);
+        setTrend((prev) => [
+          ...prev,
+          sentiment
+        ]);
       }
 
       fetchHistory();
+
       setText("");
       setUrl("");
     } catch (err) {
+      console.error(err);
+
       alert("Analysis failed");
     }
 
     setLoading(false);
   };
 
-  /* ---------------- COMPARE NEWS ---------------- */
+  /* ---------------- COMPARE ---------------- */
   const addToCompare = (article) => {
     if (
       !selectedNews.find(
-        (item) => item.title === article.title
+        (item) =>
+          item.title === article.title
       )
     ) {
-      setSelectedNews([...selectedNews, article]);
+      setSelectedNews((prev) => [
+        ...prev,
+        article
+      ]);
     }
   };
 
   const compareNews = async () => {
-    if (selectedNews.length === 0) return;
 
-    setLoading(true);
+  if (selectedNews.length === 0) {
+    return alert(
+      "Please select articles to compare"
+    );
+  }
 
-    try {
-      let results = [];
+  setLoading(true);
 
-      for (let article of selectedNews) {
-        const res = await axios.post(`${BASE_URL}/analyze`, {
-          text: article.title
-        });
+  try {
 
-        results.push({
-          ...res.data.data,
-          title: article.title
-        });
+    const requests = selectedNews.map(
+      (article) => {
+
+        const fullText = `
+          ${article.title || ""}
+          ${article.description || ""}
+          ${article.content || ""}
+        `;
+
+        return axios.post(
+          `${BASE_URL}/analyze`,
+          {
+            text: fullText,
+            url: article.link || article.url
+          }
+        );
       }
+    );
 
-      setComparison(results);
+    const responses =
+      await Promise.all(requests);
 
-      window.scrollTo({
-        top: document.body.scrollHeight,
-        behavior: "smooth"
-      });
-    } catch (err) {
-      console.error(err);
-    }
+    const results = responses.map(
+      (res, index) => ({
+        ...res.data.data,
+        title:
+          selectedNews[index].title
+      })
+    );
 
-    setLoading(false);
-  };
+    setComparison(results);
+
+    window.scrollTo({
+      top: document.body.scrollHeight,
+      behavior: "smooth"
+    });
+
+  } catch (err) {
+
+    console.error(err);
+
+    alert("Comparison failed");
+  }
+
+  setLoading(false);
+};
 
   /* ---------------- TRENDING KEYWORDS ---------------- */
   const getTrendingKeywords = () => {
     const words = news
-      .flatMap((article) => article.title?.split(" ") || [])
+      .flatMap(
+        (article) =>
+          article.title?.split(" ") || []
+      )
       .filter((word) => word.length > 4);
 
     const frequency = {};
@@ -217,15 +277,22 @@ export default function App() {
       .slice(0, 5);
   };
 
+  /* ---------------- FILTER NEWS ---------------- */
   const filteredNews = news.filter((item) =>
-    item.title?.toLowerCase().includes(search.toLowerCase())
+    item.title
+      ?.toLowerCase()
+      .includes(search.toLowerCase())
   );
 
+  /* ---------------- STATUS BADGE ---------------- */
   const StatusBadge = ({ label }) => {
     const styles = {
-      positive: "bg-green-500 text-white",
-      negative: "bg-red-500 text-white",
-      neutral: "bg-yellow-500 text-white",
+      positive:
+        "bg-green-500 text-white",
+      negative:
+        "bg-red-500 text-white",
+      neutral:
+        "bg-yellow-500 text-white",
       real: "bg-blue-500 text-white",
       fake: "bg-red-600 text-white"
     };
@@ -256,16 +323,20 @@ export default function App() {
           onClick={toggleTheme}
           className="p-2 rounded-lg bg-gray-200 dark:bg-slate-700"
         >
-          {theme === "dark" ? <Sun /> : <Moon />}
+          {theme === "dark" ? (
+            <Sun />
+          ) : (
+            <Moon />
+          )}
         </button>
       </nav>
 
       <div className="grid lg:grid-cols-3 gap-6 p-6">
 
-        {/* LEFT */}
+        {/* LEFT SECTION */}
         <div className="lg:col-span-2 space-y-6">
 
-          {/* Input */}
+          {/* INPUT */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
             <h2 className="text-xl font-bold mb-4">
               News Analysis
@@ -274,7 +345,9 @@ export default function App() {
             <textarea
               placeholder="Paste article content..."
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) =>
+                setText(e.target.value)
+              }
               className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
             />
 
@@ -282,7 +355,9 @@ export default function App() {
               type="text"
               placeholder="Enter article URL..."
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) =>
+                setUrl(e.target.value)
+              }
               className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
             />
 
@@ -290,11 +365,13 @@ export default function App() {
               onClick={analyzeSentiment}
               className="w-full bg-blue-600 text-white py-3 rounded-lg"
             >
-              {loading ? "Analyzing..." : "Run Analysis"}
+              {loading
+                ? "Analyzing..."
+                : "Run Analysis"}
             </button>
           </div>
 
-          {/* Results */}
+          {/* RESULTS */}
           {result && (
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
               <h2 className="text-xl font-bold mb-4">
@@ -304,20 +381,28 @@ export default function App() {
               <div className="grid md:grid-cols-3 gap-4">
                 <div>
                   <p>Sentiment</p>
+
                   <StatusBadge
-                    label={result.sentiment.final_sentiment}
+                    label={
+                      result.sentiment
+                        .final_sentiment
+                    }
                   />
                 </div>
 
                 <div>
                   <p>Fake News</p>
+
                   <StatusBadge
-                    label={result.fake_news.label}
+                    label={
+                      result.fake_news.label
+                    }
                   />
                 </div>
 
                 <div>
                   <p>Summary</p>
+
                   <p className="text-sm mt-2">
                     {result.summary}
                   </p>
@@ -326,24 +411,31 @@ export default function App() {
             </div>
           )}
 
-          {/* Charts */}
+          {/* CHARTS */}
           <div className="grid md:grid-cols-2 gap-6">
+
             <div className="bg-white dark:bg-slate-900 p-5 rounded-xl">
               <Pie
                 data={{
-                  labels: ["Positive", "Negative", "Neutral"],
-                  datasets: [{
-                    data: [
-                      stats.positive,
-                      stats.negative,
-                      stats.neutral
-                    ],
-                    backgroundColor: [
-                      "#22c55e",
-                      "#ef4444",
-                      "#eab308"
-                    ]
-                  }]
+                  labels: [
+                    "Positive",
+                    "Negative",
+                    "Neutral"
+                  ],
+                  datasets: [
+                    {
+                      data: [
+                        stats.positive,
+                        stats.negative,
+                        stats.neutral
+                      ],
+                      backgroundColor: [
+                        "#22c55e",
+                        "#ef4444",
+                        "#eab308"
+                      ]
+                    }
+                  ]
                 }}
               />
             </div>
@@ -351,107 +443,195 @@ export default function App() {
             <div className="bg-white dark:bg-slate-900 p-5 rounded-xl">
               <Line
                 data={{
-                  labels: trend.map((_, i) => i + 1),
-                  datasets: [{
-                    label: "Trend",
-                    data: trend.map((t) =>
-                      t === "positive"
-                        ? 1
-                        : t === "negative"
-                        ? -1
-                        : 0
-                    ),
-                    borderColor: "#3b82f6"
-                  }]
+                  labels: trend.map(
+                    (_, i) => i + 1
+                  ),
+                  datasets: [
+                    {
+                      label: "Trend",
+                      data: trend.map((t) =>
+                        t === "positive"
+                          ? 1
+                          : t === "negative"
+                          ? -1
+                          : 0
+                      ),
+                      borderColor:
+                        "#3b82f6"
+                    }
+                  ]
                 }}
               />
             </div>
+
           </div>
+
+          {/* TRENDING */}
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
+            <h2 className="text-xl font-bold mb-4">
+              Trending Keywords
+            </h2>
+
+            <div className="flex flex-wrap gap-2">
+              {getTrendingKeywords().map(
+                ([word, count], index) => (
+                  <span
+                    key={index}
+                    className="bg-purple-600 text-white px-3 py-1 rounded-full"
+                  >
+                    {word} ({count})
+                  </span>
+                )
+              )}
+            </div>
+          </div>
+
+          {/* BOOKMARKS */}
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
+            <h2 className="text-xl font-bold mb-4">
+              Saved Articles
+            </h2>
+
+            {bookmarks.length > 0 ? (
+              bookmarks.map(
+                (item, index) => (
+                  <div
+                    key={index}
+                    className="p-3 mb-2 bg-slate-100 dark:bg-slate-800 rounded"
+                  >
+                    {item.title}
+                  </div>
+                )
+              )
+            ) : (
+              <p>No bookmarks yet</p>
+            )}
+          </div>
+
         </div>
 
         {/* RIGHT SIDEBAR */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-xl shadow h-fit">
+
           <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
             <Newspaper />
             Live News Feed
           </h2>
 
-          {/* Category Filter */}
+          {/* CATEGORY */}
           <div className="flex gap-2 mb-4 flex-wrap">
-            {["all", "technology", "sports", "business"].map(
-              (cat) => (
-                <button
-                  key={cat}
-                  onClick={() => {
-                    setCategory(cat);
-                    fetchNews(cat);
-                  }}
-                  className={`px-3 py-2 rounded ${
-                    category === cat
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-200 dark:bg-slate-700"
-                  }`}
-                >
-                  {cat}
-                </button>
-              )
-            )}
+            {[
+              "all",
+              "technology",
+              "sports",
+              "business"
+            ].map((cat) => (
+              <button
+                key={cat}
+                onClick={() => {
+                  setCategory(cat);
+                  fetchNews(cat);
+                }}
+                className={`px-3 py-2 rounded ${
+                  category === cat
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-200 dark:bg-slate-700"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
           </div>
 
-          {/* Search */}
+          {/* SEARCH */}
           <input
             type="text"
             placeholder="Search news..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) =>
+              setSearch(e.target.value)
+            }
             className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
           />
 
-          {/* News Feed */}
+          {/* NEWS FEED */}
           <div className="space-y-4 max-h-[500px] overflow-y-auto">
-            {filteredNews.map((article, index) => (
-              <div
-                key={index}
-                className="p-4 bg-slate-100 dark:bg-slate-800 rounded-lg"
-              >
-                <h3 className="font-semibold text-sm mb-3">
-                  {article.title}
-                </h3>
+            {filteredNews.map(
+              (article, index) => (
+                <div
+                  key={index}
+                  className="p-4 bg-slate-100 dark:bg-slate-800 rounded-lg"
+                >
+                  <h3 className="font-semibold text-sm mb-3">
+                    {article.title}
+                  </h3>
 
-                <div className="flex flex-wrap gap-3">
+                  <div className="flex flex-wrap gap-3">
                   <button
-                    onClick={() => addToCompare(article)}
-                    className="text-blue-500"
-                  >
-                    Compare
-                  </button>
+  onClick={() => {
 
-                  <button
-                    onClick={() => saveBookmark(article)}
-                    className="text-yellow-500"
-                  >
-                    Bookmark
-                  </button>
+    const fullText = `
+      ${article.title || ""}
+      ${article.description || ""}
+      ${article.content || ""}
+    `;
 
-                  <a
-                    href={article.link || article.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-green-500 flex items-center gap-1"
-                  >
-                    Read <ExternalLink size={14} />
-                  </a>
+    setText(fullText);
+
+    setUrl(article.link || article.url);
+
+    analyzeSentiment();
+  }}
+  className="text-purple-500"
+>
+  Analyze
+</button>
+
+                    <button
+                      onClick={() =>
+                        addToCompare(article)
+                      }
+                      className="text-blue-500"
+                    >
+                      Compare
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        saveBookmark(article)
+                      }
+                      className="text-yellow-500"
+                    >
+                      Bookmark
+                    </button>
+
+                    <a
+                      href={
+                        article.link ||
+                        article.url
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-green-500 flex items-center gap-1"
+                    >
+                      Read
+                      <ExternalLink size={14} />
+                    </a>
+
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            )}
           </div>
         </div>
       </div>
 
-      {/* Floating Compare */}
+      {/* FLOATING COMPARE */}
       {selectedNews.length > 0 && (
         <div className="fixed bottom-5 right-5 bg-blue-600 text-white p-4 rounded-xl shadow-lg">
-          <p>{selectedNews.length} selected</p>
+          <p>
+            {selectedNews.length} selected
+          </p>
 
           <button
             onClick={compareNews}
@@ -459,6 +639,71 @@ export default function App() {
           >
             Compare News
           </button>
+        </div>
+      )}
+
+      {/* COMPARISON RESULTS */}
+      {comparison.length > 0 && (
+        <div className="p-6">
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
+            <h2 className="text-2xl font-bold mb-6">
+              Comparison Results
+            </h2>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              {comparison.map(
+                (item, index) => (
+                  <div
+                    key={index}
+                    className="p-5 rounded-xl bg-slate-100 dark:bg-slate-800"
+                  >
+                    <h3 className="font-bold mb-4 text-lg">
+                      {item.title}
+                    </h3>
+
+                    <div className="space-y-3">
+
+                      <div>
+                        <p className="text-sm mb-1">
+                          Sentiment
+                        </p>
+
+                        <StatusBadge
+                          label={
+                            item.sentiment
+                              .final_sentiment
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <p className="text-sm mb-1">
+                          Fake News Detection
+                        </p>
+
+                        <StatusBadge
+                          label={
+                            item.fake_news.label
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <p className="text-sm mb-1">
+                          Summary
+                        </p>
+
+                        <p className="text-sm opacity-80">
+                          {item.summary}
+                        </p>
+                      </div>
+
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

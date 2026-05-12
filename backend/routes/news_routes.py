@@ -12,6 +12,18 @@ NEWS_SOURCES = [
     "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml"
 ]
 
+NEWS_CATEGORIES = {
+    "technology": [
+        "https://feeds.feedburner.com/TechCrunch/",
+    ],
+    "sports": [
+        "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms",
+    ],
+    "business": [
+        "https://feeds.feedburner.com/ndtvprofit-latest",
+    ]
+}
+
 
 def parse_rss(url):
     articles = []

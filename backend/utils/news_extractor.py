@@ -4,12 +4,19 @@ import trafilatura
 
 
 def extract_news(url):
+
     try:
         headers = {
             "User-Agent": "Mozilla/5.0"
         }
 
-        response = requests.get(url, headers=headers, timeout=10)
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=10
+        )
+
+        response.encoding = response.apparent_encoding
 
         print("STATUS:", response.status_code)
 
@@ -18,27 +25,37 @@ def extract_news(url):
 
         html = response.text
 
-        # ------------------------
+        soup = BeautifulSoup(html, "html.parser")
+
         # METHOD 1 → trafilatura
-        # ------------------------
         extracted = trafilatura.extract(html)
 
         if extracted and len(extracted) > 100:
+
             print("Trafilatura extracted:", len(extracted))
-            return extracted
 
-        # ------------------------
+            title = soup.title.string if soup.title else ""
+
+            full_text = f"{title} {extracted}"
+
+            return full_text
+
         # METHOD 2 → BeautifulSoup fallback
-        # ------------------------
-        soup = BeautifulSoup(html, "html.parser")
-
         paragraphs = soup.find_all("p")
-        article_text = " ".join([p.get_text() for p in paragraphs])
+
+        article_text = " ".join(
+            [p.get_text() for p in paragraphs]
+        )
 
         print("BS4 extracted:", len(article_text))
 
         if len(article_text) > 100:
-            return article_text
+
+            title = soup.title.string if soup.title else ""
+
+            full_text = f"{title} {article_text}"
+
+            return full_text
 
         return None
 

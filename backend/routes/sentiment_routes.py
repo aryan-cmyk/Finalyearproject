@@ -1,158 +1,306 @@
 from flask import Blueprint, request, jsonify
 from datetime import datetime
+from functools import lru_cache
+import warnings
 
-from ai_sentiment_project.sentiment import analyze_single, analyze_batch
-from ai_sentiment_project.summarizer import generate_summary
+warnings.filterwarnings("ignore")
+
+from ai_sentiment_project.sentiment import (
+    analyze_single,
+    analyze_batch
+)
+
+from ai_sentiment_project.summarizer import (
+    generate_summary
+)
 
 from backend.db import collection
 from backend.utils.news_extractor import extract_news
 from backend.utils.fake_news_model import predict_fake_news
 
-sentiment_bp = Blueprint("sentiment", __name__)
+sentiment_bp = Blueprint(
+    "sentiment",
+    __name__
+)
 
 
 # -----------------------------
 # SERIALIZER
 # -----------------------------
 def serialize(doc):
+
     if "_id" in doc:
         doc["_id"] = str(doc["_id"])
 
-    if "timestamp" in doc and isinstance(doc["timestamp"], datetime):
-        doc["timestamp"] = doc["timestamp"].isoformat()
+    if (
+        "timestamp" in doc and
+        isinstance(doc["timestamp"], datetime)
+    ):
+        doc["timestamp"] = (
+            doc["timestamp"].isoformat()
+        )
 
     return doc
 
 
 # -----------------------------
+# CACHE FUNCTIONS
+# -----------------------------
+@lru_cache(maxsize=100)
+def cached_summary(text):
+
+    return generate_summary(text)
+
+
+@lru_cache(maxsize=100)
+def cached_sentiment(text):
+
+    return analyze_single(text)
+
+
+# -----------------------------
 # ANALYZE ROUTE
 # -----------------------------
-@sentiment_bp.route("/analyze", methods=["POST"])
+@sentiment_bp.route(
+    "/analyze",
+    methods=["POST"]
+)
 def analyze():
+
     try:
+
         data = request.get_json()
 
         if not data:
-            return jsonify({"error": "No input provided"}), 400
+            return jsonify({
+                "error": "No input provided"
+            }), 400
 
-        # =========================
-        # HANDLE SINGLE TEXT / URL
-        # =========================
+        # ====================================
+        # SINGLE TEXT / URL ANALYSIS
+        # ====================================
         if "text" in data or "url" in data:
 
-            text = data.get("text")
-            url = data.get("url")
+            text = data.get("text", "")
+            url = data.get("url", "")
 
-            # Extract article if URL provided
-            if url and not text:
+            # --------------------------------
+            # EXTRACT FULL ARTICLE FROM URL
+            # --------------------------------
+            if url:
+
+                print("Extracting article from URL...")
+
                 extracted = extract_news(url)
 
-                if not extracted:
-                    return jsonify({
-                        "error": "Failed to extract article"
-                    }), 400
+                if (
+                    extracted and
+                    len(extracted) > 200
+                ):
 
-                text = extracted
+                    print(
+                        "Using extracted article text"
+                    )
 
+                    text = extracted
+
+                else:
+
+                    print(
+                        "Using frontend fallback text"
+                    )
+
+            # --------------------------------
+            # VALIDATION
+            # --------------------------------
             if not text:
+
                 return jsonify({
                     "error": "No valid text found"
                 }), 400
 
-            # Prevent BERT token overflow
-            print("Original Length:", len(text))
-            text = text[:1500]
-            print("Truncated Length:", len(text))
+            # --------------------------------
+            # LIMIT TEXT SIZE
+            # --------------------------------
+            text = text[:700]
 
-            # Sentiment Analysis
-            sentiment = analyze_single(text)
+            # --------------------------------
+            # SENTIMENT ANALYSIS
+            # --------------------------------
+            sentiment = cached_sentiment(text)
 
-            # Summary
-            summary = generate_summary(text)
+            # --------------------------------
+            # SUMMARY
+            # --------------------------------
+            summary = cached_summary(text)
 
-            # Fake News Detection
+            # --------------------------------
+            # FAKE NEWS DETECTION
+            # --------------------------------
             try:
-                fake_result = predict_fake_news(text)
+
+                fake_result = predict_fake_news(
+                    text
+                )
+
             except Exception as e:
-                print("Fake news model error:", e)
+
+                print(
+                    "Fake News Model Error:",
+                    e
+                )
+
                 fake_result = {
                     "label": "UNKNOWN",
                     "confidence": 0
                 }
 
+            # --------------------------------
+            # FINAL RESULT
+            # --------------------------------
             result = {
+
                 "type": "single",
-                "text": text[:500],
+
+                "text": text[:300],
+
                 "sentiment": {
-                    "final_sentiment": sentiment.get("final_sentiment"),
-                    "bert_confidence": sentiment.get("bert_confidence"),
-                    "vader_compound_score": sentiment.get("vader_compound_score")
+
+                    "final_sentiment":
+                        sentiment.get(
+                            "final_sentiment"
+                        ),
+
+                    "bert_confidence":
+                        sentiment.get(
+                            "bert_confidence"
+                        ),
+
+                    "vader_compound_score":
+                        sentiment.get(
+                            "vader_compound_score"
+                        )
                 },
+
                 "summary": summary,
+
                 "fake_news": fake_result,
+
                 "timestamp": datetime.now()
             }
 
-            inserted = collection.insert_one(result)
-            result["_id"] = inserted.inserted_id
+            # --------------------------------
+            # SAVE TO DATABASE
+            # --------------------------------
+            inserted = collection.insert_one(
+                result
+            )
+
+            result["_id"] = (
+                inserted.inserted_id
+            )
 
             return jsonify({
-                "message": "Saved to DB",
-                "data": serialize(result)
+
+                "message":
+                    "Saved to DB",
+
+                "data":
+                    serialize(result)
+
             })
 
-        # =========================
-        # HANDLE BATCH TEXT INPUT
-        # =========================
+        # ====================================
+        # BATCH ANALYSIS
+        # ====================================
         elif "texts" in data:
-            texts = data["texts"]
 
-            if not texts:
-                return jsonify({
-                    "error": "Empty batch input"
-                }), 400
+            texts = data["texts"][:5]
 
-            sentiments = analyze_batch(texts)
+            sentiments = analyze_batch(
+                texts
+            )
+
             results = []
 
             for i, text in enumerate(texts):
-                text = text[:1500]
 
-                summary = generate_summary(text)
+                text = text[:700]
+
+                summary = cached_summary(
+                    text
+                )
 
                 try:
-                    fake_result = predict_fake_news(text)
-                except:
+
+                    fake_result = (
+                        predict_fake_news(text)
+                    )
+
+                except Exception:
+
                     fake_result = {
                         "label": "UNKNOWN",
                         "confidence": 0
                     }
 
                 doc = {
+
                     "type": "batch",
-                    "text": text[:500],
-                    "sentiment": sentiments[i],
-                    "summary": summary,
-                    "fake_news": fake_result,
-                    "timestamp": datetime.now()
+
+                    "text": text[:300],
+
+                    "sentiment":
+                        sentiments[i],
+
+                    "summary":
+                        summary,
+
+                    "fake_news":
+                        fake_result,
+
+                    "timestamp":
+                        datetime.now()
                 }
 
-                inserted = collection.insert_one(doc)
-                doc["_id"] = inserted.inserted_id
-                results.append(serialize(doc))
+                inserted = collection.insert_one(
+                    doc
+                )
+
+                doc["_id"] = (
+                    inserted.inserted_id
+                )
+
+                results.append(
+                    serialize(doc)
+                )
 
             return jsonify({
-                "message": "Batch analysis completed",
-                "results": results
+
+                "message":
+                    "Batch analysis completed",
+
+                "results":
+                    results
             })
 
+        # ====================================
+        # INVALID INPUT
+        # ====================================
         else:
+
             return jsonify({
-                "error": "Invalid input format"
+                "error":
+                    "Invalid input format"
             }), 400
 
+    # ========================================
+    # GLOBAL ERROR HANDLER
+    # ========================================
     except Exception as e:
-        print("Analyze route error:", e)
+
+        print("Analyze Route Error:", e)
+
         return jsonify({
             "error": str(e)
         }), 500
@@ -161,18 +309,27 @@ def analyze():
 # -----------------------------
 # HISTORY ROUTE
 # -----------------------------
-@sentiment_bp.route("/history", methods=["GET"])
+@sentiment_bp.route(
+    "/history",
+    methods=["GET"]
+)
 def get_history():
+
     try:
+
         data = list(
             collection.find()
             .sort("timestamp", -1)
             .limit(20)
         )
 
-        return jsonify([serialize(item) for item in data])
+        return jsonify([
+            serialize(item)
+            for item in data
+        ])
 
     except Exception as e:
+
         return jsonify({
             "error": str(e)
         }), 500
