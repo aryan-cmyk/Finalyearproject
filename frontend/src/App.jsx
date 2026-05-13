@@ -128,9 +128,37 @@ export default function App() {
     }
   };
 
+  /* ---------------- UPDATE STATS ---------------- */
+  const updateStats = (sentimentValue) => {
+    const sentiment =
+      sentimentValue?.toLowerCase();
+
+    if (
+      sentiment &&
+      stats[sentiment] !== undefined
+    ) {
+      setStats((prev) => ({
+        ...prev,
+        [sentiment]:
+          prev[sentiment] + 1
+      }));
+
+      setTrend((prev) => [
+        ...prev,
+        sentiment
+      ]);
+    }
+  };
+
   /* ---------------- ANALYZE ---------------- */
-  const analyzeSentiment = async () => {
-    if (!text && !url) {
+  const analyzeSentiment = async (
+    customText = null,
+    customUrl = null
+  ) => {
+    const finalText = customText || text;
+    const finalUrl = customUrl || url;
+
+    if (!finalText && !finalUrl) {
       return alert("Enter text or URL");
     }
 
@@ -140,8 +168,8 @@ export default function App() {
       const res = await axios.post(
         `${BASE_URL}/analyze`,
         {
-          text,
-          url
+          text: finalText,
+          url: finalUrl
         }
       );
 
@@ -149,26 +177,15 @@ export default function App() {
 
       setResult(data);
 
-      const sentiment =
-        data.sentiment.final_sentiment.toLowerCase();
-
-      if (stats[sentiment] !== undefined) {
-        setStats((prev) => ({
-          ...prev,
-          [sentiment]:
-            prev[sentiment] + 1
-        }));
-
-        setTrend((prev) => [
-          ...prev,
-          sentiment
-        ]);
-      }
+      updateStats(
+        data.sentiment.final_sentiment
+      );
 
       fetchHistory();
 
       setText("");
       setUrl("");
+
     } catch (err) {
       console.error(err);
 
@@ -195,62 +212,71 @@ export default function App() {
 
   const compareNews = async () => {
 
-  if (selectedNews.length === 0) {
-    return alert(
-      "Please select articles to compare"
-    );
-  }
+    if (selectedNews.length === 0) {
+      return alert(
+        "Please select articles to compare"
+      );
+    }
 
-  setLoading(true);
+    setLoading(true);
 
-  try {
+    try {
 
-    const requests = selectedNews.map(
-      (article) => {
+      const requests = selectedNews.map(
+        (article) => {
 
-        const fullText = `
-          ${article.title || ""}
-          ${article.description || ""}
-          ${article.content || ""}
-        `;
+          const fullText = `
+            ${article.title || ""}
+            ${article.description || ""}
+            ${article.content || ""}
+          `;
 
-        return axios.post(
-          `${BASE_URL}/analyze`,
-          {
-            text: fullText,
-            url: article.link || article.url
-          }
-        );
-      }
-    );
+          return axios.post(
+            `${BASE_URL}/analyze`,
+            {
+              text: fullText,
+              url: article.link || article.url
+            }
+          );
+        }
+      );
 
-    const responses =
-      await Promise.all(requests);
+      const responses =
+        await Promise.all(requests);
 
-    const results = responses.map(
-      (res, index) => ({
-        ...res.data.data,
-        title:
-          selectedNews[index].title
-      })
-    );
+      const results = responses.map(
+        (res, index) => {
 
-    setComparison(results);
+          const data = res.data.data;
 
-    window.scrollTo({
-      top: document.body.scrollHeight,
-      behavior: "smooth"
-    });
+          updateStats(
+            data.sentiment.final_sentiment
+          );
 
-  } catch (err) {
+          return {
+            ...data,
+            title:
+              selectedNews[index].title
+          };
+        }
+      );
 
-    console.error(err);
+      setComparison(results);
 
-    alert("Comparison failed");
-  }
+      window.scrollTo({
+        top: document.body.scrollHeight,
+        behavior: "smooth"
+      });
 
-  setLoading(false);
-};
+    } catch (err) {
+
+      console.error(err);
+
+      alert("Comparison failed");
+    }
+
+    setLoading(false);
+  };
 
   /* ---------------- TRENDING KEYWORDS ---------------- */
   const getTrendingKeywords = () => {
@@ -286,23 +312,48 @@ export default function App() {
 
   /* ---------------- STATUS BADGE ---------------- */
   const StatusBadge = ({ label }) => {
-    const styles = {
-      positive:
-        "bg-green-500 text-white",
-      negative:
-        "bg-red-500 text-white",
-      neutral:
-        "bg-yellow-500 text-white",
-      real: "bg-blue-500 text-white",
-      fake: "bg-red-600 text-white"
-    };
+
+    const normalized =
+      label?.toLowerCase();
+
+    let style =
+      "bg-gray-500 text-white";
+
+    if (
+      normalized?.includes("positive")
+    ) {
+      style =
+        "bg-green-500 text-white";
+    }
+    else if (
+      normalized?.includes("negative")
+    ) {
+      style =
+        "bg-red-500 text-white";
+    }
+    else if (
+      normalized?.includes("neutral")
+    ) {
+      style =
+        "bg-yellow-500 text-white";
+    }
+    else if (
+      normalized?.includes("real")
+    ) {
+      style =
+        "bg-blue-500 text-white";
+    }
+    else if (
+      normalized?.includes("fake") ||
+      normalized?.includes("suspicious")
+    ) {
+      style =
+        "bg-red-600 text-white";
+    }
 
     return (
       <span
-        className={`px-3 py-1 rounded-full text-xs font-bold ${
-          styles[label?.toLowerCase()] ||
-          "bg-gray-500 text-white"
-        }`}
+        className={`px-3 py-1 rounded-full text-xs font-bold ${style}`}
       >
         {label}
       </span>
@@ -349,6 +400,7 @@ export default function App() {
                 setText(e.target.value)
               }
               className="w-full p-3 rounded-lg bg-slate-100 dark:bg-slate-800 mb-4"
+              rows={6}
             />
 
             <input
@@ -362,8 +414,10 @@ export default function App() {
             />
 
             <button
-              onClick={analyzeSentiment}
-              className="w-full bg-blue-600 text-white py-3 rounded-lg"
+              onClick={() =>
+                analyzeSentiment()
+              }
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg"
             >
               {loading
                 ? "Analyzing..."
@@ -378,93 +432,366 @@ export default function App() {
                 Analysis Result
               </h2>
 
-              <div className="grid md:grid-cols-3 gap-4">
-                <div>
-                  <p>Sentiment</p>
+              <div className="space-y-4">
 
-                  <StatusBadge
-                    label={
-                      result.sentiment
-                        .final_sentiment
-                    }
-                  />
+                <div className="grid md:grid-cols-2 gap-4">
+
+                  <div className="p-4 rounded-lg bg-slate-100 dark:bg-slate-800">
+                    <p className="mb-2 font-semibold">
+                      Sentiment
+                    </p>
+
+                    <StatusBadge
+                      label={
+                        result.sentiment
+                          .final_sentiment
+                      }
+                    />
+
+                    <p className="mt-3 text-sm">
+                      Confidence:
+                      {" "}
+                      <span className="font-bold">
+                        {(
+                          result.sentiment
+                            .bert_confidence * 100
+                        ).toFixed(2)}
+                        %
+                      </span>
+                    </p>
+
+                    <p className="mt-1 text-sm">
+                      Vader Score:
+                      {" "}
+                      <span className="font-bold">
+                        {
+                          result.sentiment
+                            .vader_compound_score
+                        }
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-slate-100 dark:bg-slate-800">
+                    <p className="mb-2 font-semibold">
+                      Fake News Detection
+                    </p>
+
+                    <StatusBadge
+                      label={
+                        result.fake_news.label
+                      }
+                    />
+
+                    <p className="mt-3 text-sm">
+                      Confidence:
+                      {" "}
+                      <span className="font-bold">
+                        {
+                          result.fake_news
+                            .confidence
+                        }
+                        %
+                      </span>
+                    </p>
+                  </div>
+
                 </div>
 
-                <div>
-                  <p>Fake News</p>
+                <div className="p-4 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  <p className="font-semibold mb-2">
+                    AI Summary
+                  </p>
 
-                  <StatusBadge
-                    label={
-                      result.fake_news.label
-                    }
-                  />
-                </div>
-
-                <div>
-                  <p>Summary</p>
-
-                  <p className="text-sm mt-2">
+                  <p className="text-sm leading-6">
                     {result.summary}
                   </p>
                 </div>
+
               </div>
             </div>
           )}
 
           {/* CHARTS */}
-          <div className="grid md:grid-cols-2 gap-6">
+         {/* CHARTS + ANALYTICS */}
+<div className="space-y-6">
 
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-xl">
-              <Pie
-                data={{
-                  labels: [
-                    "Positive",
-                    "Negative",
-                    "Neutral"
-                  ],
-                  datasets: [
-                    {
-                      data: [
-                        stats.positive,
-                        stats.negative,
-                        stats.neutral
-                      ],
-                      backgroundColor: [
-                        "#22c55e",
-                        "#ef4444",
-                        "#eab308"
-                      ]
-                    }
-                  ]
-                }}
-              />
-            </div>
+  {/* ANALYTICS DASHBOARD */}
+  <div className="grid md:grid-cols-4 gap-4">
 
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-xl">
-              <Line
-                data={{
-                  labels: trend.map(
-                    (_, i) => i + 1
-                  ),
-                  datasets: [
-                    {
-                      label: "Trend",
-                      data: trend.map((t) =>
-                        t === "positive"
-                          ? 1
-                          : t === "negative"
-                          ? -1
-                          : 0
-                      ),
-                      borderColor:
-                        "#3b82f6"
-                    }
-                  ]
-                }}
-              />
-            </div>
+    <div className="bg-blue-600 text-white p-5 rounded-xl shadow">
+      <p className="text-sm opacity-80">
+        Total Articles
+      </p>
 
-          </div>
+      <h1 className="text-3xl font-bold mt-2">
+        {history.length}
+      </h1>
+    </div>
+
+    <div className="bg-green-600 text-white p-5 rounded-xl shadow">
+      <p className="text-sm opacity-80">
+        Positive
+      </p>
+
+      <h1 className="text-3xl font-bold mt-2">
+        {stats.positive}
+      </h1>
+    </div>
+
+    <div className="bg-red-600 text-white p-5 rounded-xl shadow">
+      <p className="text-sm opacity-80">
+        Negative
+      </p>
+
+      <h1 className="text-3xl font-bold mt-2">
+        {stats.negative}
+      </h1>
+    </div>
+
+    <div className="bg-yellow-500 text-white p-5 rounded-xl shadow">
+      <p className="text-sm opacity-80">
+        Neutral
+      </p>
+
+      <h1 className="text-3xl font-bold mt-2">
+        {stats.neutral}
+      </h1>
+    </div>
+
+  </div>
+
+  {/* CHARTS */}
+  <div className="grid md:grid-cols-2 gap-6">
+
+    {/* PIE CHART */}
+    <div className="bg-white dark:bg-slate-900 p-5 rounded-xl shadow">
+
+      <h2 className="font-bold text-lg mb-4">
+        Sentiment Distribution
+      </h2>
+
+      <Pie
+        data={{
+          labels: [
+            "Positive",
+            "Negative",
+            "Neutral"
+          ],
+          datasets: [
+            {
+              data: [
+                stats.positive,
+                stats.negative,
+                stats.neutral
+              ],
+              backgroundColor: [
+                "#22c55e",
+                "#ef4444",
+                "#eab308"
+              ]
+            }
+          ]
+        }}
+      />
+
+      {/* PIE DESCRIPTION */}
+      <div className="mt-6 space-y-3 text-sm">
+
+        <div className="flex justify-between">
+          <span>
+            Positive Articles
+          </span>
+
+          <span className="font-bold text-green-500">
+            {stats.positive}
+          </span>
+        </div>
+
+        <div className="flex justify-between">
+          <span>
+            Negative Articles
+          </span>
+
+          <span className="font-bold text-red-500">
+            {stats.negative}
+          </span>
+        </div>
+
+        <div className="flex justify-between">
+          <span>
+            Neutral Articles
+          </span>
+
+          <span className="font-bold text-yellow-500">
+            {stats.neutral}
+          </span>
+        </div>
+
+        <div className="pt-3 border-t border-gray-300 dark:border-slate-700">
+
+          <p className="text-blue-500 font-semibold">
+
+            {
+              stats.positive >
+              stats.negative
+
+              ? "Most analyzed news articles show a positive sentiment trend."
+
+              : stats.negative >
+                stats.positive
+
+              ? "Negative news trend is currently dominant."
+
+              : "Overall news sentiment appears balanced."
+            }
+
+          </p>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    {/* LINE CHART */}
+    <div className="bg-white dark:bg-slate-900 p-5 rounded-xl shadow">
+
+      <h2 className="font-bold text-lg mb-4">
+        Sentiment Trend Analysis
+      </h2>
+
+      <Line
+        data={{
+          labels: trend.map(
+            (_, i) => `News ${i + 1}`
+          ),
+
+          datasets: [
+            {
+              label: "Sentiment Trend",
+
+              data: trend.map((t) =>
+                t === "positive"
+                  ? 1
+                  : t === "negative"
+                  ? -1
+                  : 0
+              ),
+
+              borderColor: "#3b82f6",
+              backgroundColor:
+                "rgba(59,130,246,0.2)",
+
+              tension: 0.4,
+              fill: true
+            }
+          ]
+        }}
+
+        options={{
+          responsive: true,
+
+          scales: {
+            y: {
+              min: -1,
+              max: 1,
+
+              ticks: {
+                callback: function (value) {
+
+                  if (value === 1)
+                    return "Positive";
+
+                  if (value === 0)
+                    return "Neutral";
+
+                  if (value === -1)
+                    return "Negative";
+
+                  return value;
+                }
+              }
+            }
+          }
+        }}
+      />
+
+      {/* LINE GRAPH DESCRIPTION */}
+      <div className="mt-6 space-y-3 text-sm">
+
+        <div className="flex justify-between">
+          <span>
+            Total Trend Points
+          </span>
+
+          <span className="font-bold">
+            {trend.length}
+          </span>
+        </div>
+
+        <div className="flex justify-between">
+          <span>
+            Latest Sentiment
+          </span>
+
+          <span className="font-bold text-blue-500 capitalize">
+            {trend[trend.length - 1] || "N/A"}
+          </span>
+        </div>
+
+        <div className="pt-3 border-t border-gray-300 dark:border-slate-700">
+
+          <p className="text-purple-500 font-semibold">
+
+            {
+              trend.filter(
+                (t) => t === "positive"
+              ).length >
+
+              trend.filter(
+                (t) => t === "negative"
+              ).length
+
+              ? "The graph indicates an upward positive sentiment trend over time."
+
+              : trend.filter(
+                  (t) => t === "negative"
+                ).length >
+
+                trend.filter(
+                  (t) => t === "positive"
+                ).length
+
+              ? "The graph indicates increasing negative sentiment in analyzed news."
+
+              : "The graph indicates a relatively balanced news sentiment trend."
+            }
+
+          </p>
+
+        </div>
+
+        <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-lg mt-3">
+
+          <p className="text-xs opacity-80 leading-6">
+
+            The line graph visualizes sentiment movement across analyzed articles.
+            Upward movement represents positive sentiment,
+            downward movement represents negative sentiment,
+            and middle-level points indicate neutral sentiment.
+
+          </p>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
 
           {/* TRENDING */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow">
@@ -567,31 +894,31 @@ export default function App() {
                   </h3>
 
                   <div className="flex flex-wrap gap-3">
-                  <button
-  onClick={() => {
 
-    const fullText = `
-      ${article.title || ""}
-      ${article.description || ""}
-      ${article.content || ""}
-    `;
+                    <button
+                      onClick={() => {
 
-    setText(fullText);
+                        const fullText = `
+                          ${article.title || ""}
+                          ${article.description || ""}
+                          ${article.content || ""}
+                        `;
 
-    setUrl(article.link || article.url);
-
-    analyzeSentiment();
-  }}
-  className="text-purple-500"
->
-  Analyze
-</button>
+                        analyzeSentiment(
+                          fullText,
+                          article.link || article.url
+                        );
+                      }}
+                      className="text-purple-500 font-semibold"
+                    >
+                      Analyze
+                    </button>
 
                     <button
                       onClick={() =>
                         addToCompare(article)
                       }
-                      className="text-blue-500"
+                      className="text-blue-500 font-semibold"
                     >
                       Compare
                     </button>
@@ -600,7 +927,7 @@ export default function App() {
                       onClick={() =>
                         saveBookmark(article)
                       }
-                      className="text-yellow-500"
+                      className="text-yellow-500 font-semibold"
                     >
                       Bookmark
                     </button>
@@ -612,7 +939,7 @@ export default function App() {
                       }
                       target="_blank"
                       rel="noreferrer"
-                      className="text-green-500 flex items-center gap-1"
+                      className="text-green-500 flex items-center gap-1 font-semibold"
                     >
                       Read
                       <ExternalLink size={14} />
@@ -628,14 +955,14 @@ export default function App() {
 
       {/* FLOATING COMPARE */}
       {selectedNews.length > 0 && (
-        <div className="fixed bottom-5 right-5 bg-blue-600 text-white p-4 rounded-xl shadow-lg">
-          <p>
+        <div className="fixed bottom-5 right-5 bg-blue-600 text-white p-4 rounded-xl shadow-lg z-50">
+          <p className="font-bold">
             {selectedNews.length} selected
           </p>
 
           <button
             onClick={compareNews}
-            className="bg-white text-black px-4 py-2 rounded mt-2"
+            className="bg-white text-black px-4 py-2 rounded mt-2 font-semibold"
           >
             Compare News
           </button>
@@ -661,10 +988,10 @@ export default function App() {
                       {item.title}
                     </h3>
 
-                    <div className="space-y-3">
+                    <div className="space-y-4">
 
                       <div>
-                        <p className="text-sm mb-1">
+                        <p className="text-sm mb-1 font-semibold">
                           Sentiment
                         </p>
 
@@ -674,10 +1001,22 @@ export default function App() {
                               .final_sentiment
                           }
                         />
+
+                        <p className="text-sm mt-2">
+                          Confidence:
+                          {" "}
+                          <span className="font-bold">
+                            {(
+                              item.sentiment
+                                .bert_confidence * 100
+                            ).toFixed(2)}
+                            %
+                          </span>
+                        </p>
                       </div>
 
                       <div>
-                        <p className="text-sm mb-1">
+                        <p className="text-sm mb-1 font-semibold">
                           Fake News Detection
                         </p>
 
@@ -686,14 +1025,26 @@ export default function App() {
                             item.fake_news.label
                           }
                         />
+
+                        <p className="text-sm mt-2">
+                          Confidence:
+                          {" "}
+                          <span className="font-bold">
+                            {
+                              item.fake_news
+                                .confidence
+                            }
+                            %
+                          </span>
+                        </p>
                       </div>
 
                       <div>
-                        <p className="text-sm mb-1">
+                        <p className="text-sm mb-1 font-semibold">
                           Summary
                         </p>
 
-                        <p className="text-sm opacity-80">
+                        <p className="text-sm opacity-80 leading-6">
                           {item.summary}
                         </p>
                       </div>

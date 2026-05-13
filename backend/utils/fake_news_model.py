@@ -1,77 +1,104 @@
 import pickle
 import re
+import os
 
-model = pickle.load(
-    open("backend/models/fake_news_model.pkl", "rb")
+# LOAD MODEL
+BASE_DIR = os.path.dirname(os.path.dirname(__file__))
+
+model_path = os.path.join(
+    BASE_DIR,
+    "models",
+    "fake_news_model.pkl"
 )
 
-vectorizer = pickle.load(
-    open("backend/models/vectorizer.pkl", "rb")
+vectorizer_path = os.path.join(
+    BASE_DIR,
+    "models",
+    "vectorizer.pkl"
 )
 
+model = pickle.load(open(model_path, "rb"))
+vectorizer = pickle.load(open(vectorizer_path, "rb"))
 
+
+# CLEAN TEXT
 def clean_text(text):
-
     text = str(text).lower()
 
-    # remove urls
     text = re.sub(r"http\S+", "", text)
-
-    # remove html
     text = re.sub(r"<.*?>", "", text)
-
-    # remove special chars
     text = re.sub(r"[^a-zA-Z\s]", "", text)
-
-    # remove extra spaces
     text = re.sub(r"\s+", " ", text)
 
     return text.strip()
 
 
+# PREDICT
 def predict_fake_news(text):
 
-    if not text:
-        return {
-            "label": "UNKNOWN",
-            "confidence": 0
-        }
+    cleaned = clean_text(text)
 
-    # clean text
-    text = clean_text(text)
+    vectorized = vectorizer.transform([cleaned])
 
-    # avoid unreliable short predictions
-    if len(text.split()) < 15:
-        return {
-            "label": "UNCERTAIN",
-            "confidence": 0
-        }
+    prediction = model.predict(vectorized)[0]
 
-    # limit words safely
-    text = " ".join(text.split()[:150])
+    probability = model.predict_proba(vectorized)[0]
 
-    transformed = vectorizer.transform([text])
+    confidence = round(max(probability) * 100, 2)
 
-    probs = model.predict_proba(transformed)[0]
+    # =========================
+    # LABEL MAPPING
+    # =========================
 
-    fake_prob = float(probs[0])
-    real_prob = float(probs[1])
+    if prediction == 1:
 
-    confidence = max(fake_prob, real_prob)
+        # REAL NEWS
 
-    if confidence < 0.65:
+        if confidence >= 90:
+            label = "Highly Reliable"
 
-        label = "UNCERTAIN"
+        elif confidence >= 75:
+            label = "Likely Real"
 
-    elif fake_prob > real_prob:
-
-        label = "Likely Fake"
+        else:
+            label = "Possibly Real"
 
     else:
 
-        label = "Likely Real"
+        # FAKE NEWS
+
+        suspicious_words = [
+            "alien",
+            "magic",
+            "miracle",
+            "100%",
+            "secret",
+            "shocking",
+            "conspiracy",
+            "gold machine",
+            "time travel",
+            "ghost",
+            "ufo"
+        ]
+
+        contains_suspicious = any(
+            word in cleaned
+            for word in suspicious_words
+        )
+
+        if contains_suspicious:
+
+            label = "Likely Fake"
+
+            confidence = max(confidence, 85)
+
+        elif confidence >= 90:
+            label = "Fake"
+
+        else:
+            label = "Suspicious"
 
     return {
         "label": label,
-        "confidence": round(confidence * 100, 2)
+        "confidence": confidence
     }
